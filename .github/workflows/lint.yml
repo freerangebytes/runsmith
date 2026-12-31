@@ -88,7 +88,7 @@ jobs:
       - name: Verify Helm CRDs, manager role and webhooks against controller-gen
         shell: bash
         run: |
-          render=(helm template runsmith dist/chart --namespace system --set crds.keep=false,certManager.enabled=false)
+          render=(helm template runsmith dist/chart --namespace system --set "crds.keep=false,certManager.enabled=false")
           "${render[@]}" -s 'templates/crd/*.yaml' |
             sed '/^# Source:/d' | diff -Bu <(cat config/crd/bases/*.yaml) -
           # Remove Helm's release prefix and the empty cert-manager annotation block.
