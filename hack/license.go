@@ -95,8 +95,12 @@ func updateHeader(path string, header []byte) error {
 			text := comment.Text
 
 			if strings.Contains(text, "Licensed under the Apache License") {
-				updated := strings.Replace(source, text, strings.TrimSpace(string(header)), 1)
-				return syncFile(path, []byte(updated))
+				before, after, found := strings.Cut(source, text)
+				if !found {
+					return fmt.Errorf("could not locate license header in %s", path)
+				}
+				// Keep the license out of package documentation so gofmt leaves it alone.
+				return syncFile(path, []byte(before+string(header)+"\n"+strings.TrimLeft(after, "\r\n")))
 			}
 
 			if strings.Contains(text, "Copyright") || strings.Contains(text, "SPDX-License-Identifier") {

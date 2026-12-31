@@ -104,6 +104,8 @@ jobs:
           TAG: ${{ steps.versions.outputs.operator }}
         run: |
           docker buildx create --use
+          # Leave $BUILDPLATFORM for Docker to expand in the FROM instruction.
+          # shellcheck disable=SC2016
           docker buildx build --platform linux/amd64,linux/arm64 --push \
             --build-arg BUILDKIT_MULTI_PLATFORM=1 \
             -t "$IMAGE:$TAG" -f - . < <(sed '0,/^FROM /s//FROM --platform=$BUILDPLATFORM /' Dockerfile)

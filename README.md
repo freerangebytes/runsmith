@@ -20,12 +20,23 @@ runsmith is a Kubernetes operator that turns manual operational procedures into 
 When a user defines a `Runbook`, they are defining a reusable template that can be executed by creating a `RunbookExecution`. The `RunbookExecution` triggers the creation of a `Job` which executes the actual `Runbook` logic.
 
 ```mermaid
-flowchart LR
-    A[Runbook] -->|Referenced by| B[RunbookExecution]
-    B -->|Reconciled by| C[runsmith Operator]
-    C -->|Creates| D[Kubernetes Job]
-    D -->|Creates| E[Pod]
-    C -->|Updates status| B
+flowchart TB
+    subgraph row1[" "]
+        direction LR
+        A[Runbook] -->|Referenced by| B[RunbookExecution]
+        B -->|Reconciled by| C[runsmith Operator]
+        C -->|Updates status| B
+    end
+
+    subgraph row2[" "]
+        direction RL
+        D[Kubernetes Job] -->|Creates| E[Pod]
+    end
+
+    row1 -->|Creates| row2
+
+    style row1 fill:none,stroke:none
+    style row2 fill:none,stroke:none
 ```
 # Prerequisites
 runsmith has the following prerequisites:

@@ -18771,7 +18771,7 @@ spec:
         - --webhook-port=9443
         command:
         - /manager
-        image: controller:latest
+        image: ghcr.io/freerangebytes/runsmith:v0.1.0
         livenessProbe:
           httpGet:
             path: /healthz
