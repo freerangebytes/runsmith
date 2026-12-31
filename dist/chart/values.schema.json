@@ -1,0 +1,224 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RunSmith Helm values",
+  "type": "object",
+  "properties": {
+    "nameOverride": { "type": "string" },
+    "fullnameOverride": { "type": "string" },
+    "runsmith": {
+      "type": "object",
+      "properties": {
+        "timeout": {
+          "type": "object",
+          "properties": {
+            "default": {
+              "description": "Timeout for runbooks without an explicit timeout.",
+              "allOf": [{ "$ref": "#/definitions/duration" }]
+            },
+            "maximum": {
+              "description": "Longest timeout allowed for a runbook.",
+              "allOf": [{ "$ref": "#/definitions/duration" }]
+            }
+          },
+          "additionalProperties": false
+        },
+        "history": {
+          "type": "object",
+          "properties": {
+            "ttl": {
+              "description": "Retention period for completed executions.",
+              "allOf": [{ "$ref": "#/definitions/duration" }]
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Completed executions to keep per runbook. Zero disables count-based cleanup."
+            }
+          },
+          "additionalProperties": false
+        },
+        "jobs": {
+          "type": "object",
+          "properties": {
+            "ttl": {
+              "description": "Retention period for completed Jobs.",
+              "allOf": [{ "$ref": "#/definitions/duration" }]
+            }
+          },
+          "additionalProperties": false
+        },
+        "cleanupInterval": {
+          "description": "Interval between execution cleanup checks.",
+          "allOf": [{ "$ref": "#/definitions/duration" }]
+        }
+      },
+      "additionalProperties": false
+    },
+    "manager": {
+      "type": "object",
+      "properties": {
+        "replicas": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "image": {
+          "type": "object",
+          "properties": {
+            "repository": {
+              "type": "string",
+              "minLength": 1
+            },
+            "tag": {
+              "type": "string",
+              "description": "An empty tag uses the chart app version."
+            },
+            "pullPolicy": {
+              "enum": [
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        "imagePullSecrets": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "leaderElection": { "$ref": "#/definitions/toggle" },
+        "healthProbe": {
+          "type": "object",
+          "properties": {
+            "port": { "$ref": "#/definitions/port" }
+          },
+          "additionalProperties": false
+        },
+        "podSecurityContext": { "type": "object" },
+        "securityContext": { "type": "object" },
+        "resources": { "type": "object" },
+        "affinity": { "type": "object" },
+        "nodeSelector": { "$ref": "#/definitions/stringMap" },
+        "tolerations": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "strategy": { "type": "object" },
+        "priorityClassName": { "type": "string" },
+        "topologySpreadConstraints": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "terminationGracePeriodSeconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "labels": { "$ref": "#/definitions/stringMap" },
+        "annotations": { "$ref": "#/definitions/stringMap" },
+        "pod": {
+          "type": "object",
+          "properties": {
+            "labels": { "$ref": "#/definitions/stringMap" },
+            "annotations": { "$ref": "#/definitions/stringMap" }
+          },
+          "additionalProperties": false
+        },
+        "extraArgs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "extraEnv": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "extraVolumes": {
+          "type": "array",
+          "items": { "type": "object" }
+        },
+        "extraVolumeMounts": {
+          "type": "array",
+          "items": { "type": "object" }
+        }
+      },
+      "additionalProperties": false
+    },
+    "serviceAccount": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "type": "string" },
+        "labels": { "$ref": "#/definitions/stringMap" },
+        "annotations": { "$ref": "#/definitions/stringMap" }
+      },
+      "additionalProperties": false
+    },
+    "rbac": {
+      "type": "object",
+      "properties": {
+        "create": { "type": "boolean" },
+        "helpers": { "$ref": "#/definitions/toggle" }
+      },
+      "additionalProperties": false
+    },
+    "crds": {
+      "type": "object",
+      "properties": {
+        "install": { "type": "boolean" },
+        "keep": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "webhook": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "port": { "$ref": "#/definitions/port" }
+      },
+      "additionalProperties": false
+    },
+    "certManager": { "$ref": "#/definitions/toggle" },
+    "metrics": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "port": { "$ref": "#/definitions/port" },
+        "secure": { "type": "boolean" },
+        "serviceMonitor": { "$ref": "#/definitions/monitor" }
+      },
+      "additionalProperties": false
+    },
+    "networkPolicy": { "$ref": "#/definitions/toggle" }
+  },
+  "additionalProperties": false,
+  "definitions": {
+    "duration": {
+      "type": "string",
+      "pattern": "^(0|(([0-9]+(\\.[0-9]*)?|\\.[0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$"
+    },
+    "port": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 65535
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "toggle": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    },
+    "monitor": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "labels": { "$ref": "#/definitions/stringMap" },
+        "annotations": { "$ref": "#/definitions/stringMap" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

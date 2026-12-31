@@ -1,0 +1,66 @@
+apiVersion: rbac.authorization.k8s.io/v1
+{{- if .Values.rbac.namespaced }}
+kind: Role
+{{- else }}
+kind: ClusterRole
+{{- end }}
+metadata:
+{{- if .Values.rbac.namespaced }}
+  namespace: {{ .Release.Namespace }}
+{{- end }}
+  name: {{ include "runsmith.resourceName" (dict "suffix" "manager-role" "context" $) }}
+rules:
+- apiGroups:
+  - ""
+  resources:
+  - pods
+  verbs:
+  - list
+- apiGroups:
+  - batch
+  resources:
+  - jobs
+  verbs:
+  - create
+  - get
+  - list
+  - watch
+- apiGroups:
+  - events.k8s.io
+  resources:
+  - events
+  verbs:
+  - create
+  - patch
+- apiGroups:
+  - runsmith.freerangebytes.com
+  resources:
+  - runbookexecutions
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
+  - runsmith.freerangebytes.com
+  resources:
+  - runbookexecutions/finalizers
+  verbs:
+  - update
+- apiGroups:
+  - runsmith.freerangebytes.com
+  resources:
+  - runbookexecutions/status
+  verbs:
+  - get
+  - patch
+  - update
+- apiGroups:
+  - runsmith.freerangebytes.com
+  resources:
+  - runbooks
+  verbs:
+  - get

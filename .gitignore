@@ -7,6 +7,7 @@
 *.dll
 *.so
 *.dylib
+/bin/
 
 # Test binary, built with `go test -c`
 *.test
@@ -28,7 +29,23 @@ go.work.sum
 
 # env file
 .env
+.env.*
+!.env.example
+
+# common key file extensions
+*.pem
+*.key
+*.p12
+*.pfx
+
+# k8s config
+.kube/
+kubeconfig
+kubeconfig.*
 
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Misc
+TODO.md

@@ -1,0 +1,169 @@
+# -- String to partially override chart.fullname template (will maintain the release name)
+# nameOverride: ""
+
+# -- String to fully override chart.fullname template
+# fullnameOverride: ""
+
+# Runsmith configuration
+runsmith:
+  timeout:
+    # -- The default timeout for an execution
+    default: 30m
+    # -- The maximum timeout a runbook can specify for executions
+    maximum: 4h
+
+  # Retention policies for completed executions
+  history:
+    # -- The duration that completed runs will be retained
+    ttl: 336h
+    # -- The number of completed runs that will be retained per runbook. 0 disables this.
+    limit: 0
+
+  jobs:
+    # -- Retention duration for completed Kubernetes jobs
+    ttl: 24h
+
+  # -- Frequency of execution history cleanup
+  cleanupInterval: 1h
+
+# Controller manager deployment
+manager:
+  # -- The number of replicas
+  replicas: 1
+
+  # -- Image configuration
+  image:
+    repository: ghcr.io/freerangebytes/runsmith
+    tag: ""
+    pullPolicy: IfNotPresent
+
+  # -- Image pull secrets
+  imagePullSecrets: []
+
+  # -- Leader election configuration
+  leaderElection:
+    enabled: true
+
+  # -- Health probe configuration
+  healthProbe:
+    port: 8081
+
+  # -- Pod security configuration
+  podSecurityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+
+  # -- Security context configuration
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities:
+      drop:
+        - ALL
+    readOnlyRootFilesystem: true
+
+  # -- Manager resource limits and requests
+  resources:
+    limits:
+      cpu: 500m
+      memory: 128Mi
+    requests:
+      cpu: 10m
+      memory: 64Mi
+
+  # -- Affinity rules for manager pods
+  affinity: {}
+  # -- Node labels required to run manager pods
+  nodeSelector: {}
+  # -- Tolerations for manager pods
+  tolerations: []
+  # -- The update strategy for the manager deployment
+  strategy: {}
+  # -- The priority class for manager pods
+  priorityClassName: ""
+  # -- Rules for spreading manager pods across nodes or zones
+  topologySpreadConstraints: []
+  # -- The number of seconds manager pods have to shut down
+  terminationGracePeriodSeconds: 10
+
+  # -- Labels for the manager deployment
+  labels: {}
+  # -- Annotations for the manager deployment
+  annotations: {}
+
+  pod:
+    # -- Labels for manager pods
+    labels: {}
+    # -- Annotations for manager pods
+    annotations: {}
+
+  # -- Additional arguments for the manager
+  extraArgs: []
+  # -- Additional environment variables for the manager
+  extraEnv: []
+  # -- Additional volumes for manager pods
+  extraVolumes: []
+  # -- Additional volume mounts for the manager
+  extraVolumeMounts: []
+
+# Service account
+serviceAccount:
+  # -- Create a service account for the manager
+  create: true
+  # -- The name of the service account
+  name: ""
+  # -- Labels for the service account
+  labels: {}
+  # -- Annotations for the service account
+  annotations: {}
+
+# RBAC
+rbac:
+  # -- Create roles and role bindings for the manager
+  create: true
+
+  # Additional admin, editor, viewer roles for Runsmith resources
+  helpers:
+    # -- Create admin, editor and viewer roles for Runsmith resources
+    enabled: false
+
+# CRD configuration
+crds:
+  # -- Install the Runsmith CRDs
+  install: true
+  # -- Keep the CRDs when the chart is uninstalled
+  keep: true
+
+# Admission webhooks
+webhook:
+  # -- Enable admission webhooks
+  enabled: true
+  # -- The port the webhooks listen on
+  port: 9443
+
+# Certificate management for webhooks and metrics
+certManager:
+  # -- Use cert-manager for webhook and metrics certificates
+  enabled: true
+
+# Metrics and monitoring
+metrics:
+  # -- Enable metrics
+  enabled: true
+  # -- The port the manager serves metrics on
+  port: 8443
+  # -- Serve metrics over HTTPS
+  secure: true
+
+  serviceMonitor:
+    # -- Create a ServiceMonitor for Prometheus
+    enabled: false
+    # -- Labels for the ServiceMonitor
+    labels: {}
+    # -- Annotations for the ServiceMonitor
+    annotations: {}
+
+# Network policies
+networkPolicy:
+  # -- Enable network policies for metrics and webhooks
+  enabled: false

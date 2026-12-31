@@ -1,0 +1,9 @@
+apiVersion: runsmith.freerangebytes.com/v1alpha1
+kind: RunbookExecution
+metadata:
+  labels:
+    app.kubernetes.io/name: runsmith
+    app.kubernetes.io/managed-by: kustomize
+  name: runbookexecution-sample
+spec:
+  # TODO(user): Add fields here

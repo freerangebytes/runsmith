@@ -1,0 +1,5 @@
+## Append samples of your project ##
+resources:
+  - runsmith_v1alpha1_runbook.yaml
+  - runsmith_v1alpha1_runbookexecution.yaml
+# +kubebuilder:scaffold:manifestskustomizesamples
