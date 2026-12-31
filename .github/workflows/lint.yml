@@ -26,11 +26,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           make commitlint
+          args=()
+          if [[ "$PR_AUTHOR" == 'dependabot[bot]' ]]; then
+            args+=(--config .github/commitlint-dependabot.yaml)
+          fi
+
           git rev-list --no-merges "$BASE_SHA..$HEAD_SHA" | while read -r sha; do
             echo "Checking $sha"
-            git show -s --format=%B "$sha" | bin/commitlint lint
+            git show -s --format=%B "$sha" | bin/commitlint lint "${args[@]}"
           done
 
   lint:
