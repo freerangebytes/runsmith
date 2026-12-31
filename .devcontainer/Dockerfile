@@ -1,4 +1,4 @@
-FROM golang:1.26
+FROM golang:1.27
 
 COPY --from=alpine/helm:4 /usr/bin/helm /usr/local/bin/helm
 
