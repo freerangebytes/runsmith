@@ -14,7 +14,7 @@ jobs:
     name: Conventional Commits
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -26,11 +26,17 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           make commitlint
+          args=()
+          if [[ "$PR_AUTHOR" == 'dependabot[bot]' ]]; then
+            args+=(--config .github/commitlint-dependabot.yaml)
+          fi
+
           git rev-list --no-merges "$BASE_SHA..$HEAD_SHA" | while read -r sha; do
             echo "Checking $sha"
-            git show -s --format=%B "$sha" | bin/commitlint lint
+            git show -s --format=%B "$sha" | bin/commitlint lint "${args[@]}"
           done
 
   lint:
@@ -40,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone the code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -60,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone the code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Go
@@ -88,7 +94,7 @@ jobs:
       - name: Verify Helm CRDs, manager role and webhooks against controller-gen
         shell: bash
         run: |
-          render=(helm template runsmith dist/chart --namespace system --set crds.keep=false,certManager.enabled=false)
+          render=(helm template runsmith dist/chart --namespace system --set "crds.keep=false,certManager.enabled=false")
           "${render[@]}" -s 'templates/crd/*.yaml' |
             sed '/^# Source:/d' | diff -Bu <(cat config/crd/bases/*.yaml) -
           # Remove Helm's release prefix and the empty cert-manager annotation block.
