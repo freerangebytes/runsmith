@@ -42,7 +42,7 @@ jobs:
   lint:
     permissions:
       contents: read
-    name: Run on Ubuntu
+    name: Go linting
     runs-on: ubuntu-latest
     steps:
       - name: Clone the code
@@ -90,6 +90,9 @@ jobs:
         uses: azure/setup-helm@dda3372f752e03dde6b3237bc9431cdc2f7a02a2 # v5.0.0
         with:
           version: v4.3.1
+
+      - name: Lint Helm chart
+        run: helm lint ./dist/chart
 
       - name: Verify Helm CRDs, manager role and webhooks against controller-gen
         shell: bash
