@@ -10,7 +10,7 @@ jobs:
   test-e2e:
     permissions:
       contents: read
-    name: Run on Ubuntu
+    name: E2E Tests - Kustomize
     runs-on: ubuntu-latest
     steps:
       - name: Clone the code
@@ -39,7 +39,7 @@ jobs:
   test-e2e-helm:
     permissions:
       contents: read
-    name: Run on Ubuntu
+    name: E2E Tests - Helm
     runs-on: ubuntu-latest
     steps:
       - name: Clone the code
