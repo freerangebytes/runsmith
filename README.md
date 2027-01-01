@@ -45,7 +45,7 @@ runsmith has the following prerequisites:
 # Quick Start
 runsmith provides a helm chart and a kustomize manifest for installation. The default values should work for most deployments.
 ```
-kubectl apply -f https://github.com/freerangebytes/runsmith/releases/download/v0.1.0/runsmith.yaml
+kubectl apply --server-side -f https://github.com/freerangebytes/runsmith/releases/download/v0.1.0/runsmith.yaml
 ```
 
 Once the operator is installed, runbooks can be created and used immediately.
