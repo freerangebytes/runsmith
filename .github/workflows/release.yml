@@ -31,7 +31,7 @@ jobs:
         with:
           version: 3.4.4
 
-      - name: Calculate independent release versions
+      - name: Calculate release versions
         id: versions
         run: |
           git config user.name 'github-actions[bot]'
@@ -64,16 +64,20 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Prepare tagged Kustomize base and installer
+      - name: Validate Kustomize base and installer
         if: steps.versions.outputs.operator
         env:
           TAG: ${{ steps.versions.outputs.operator }}
         run: |
           make kustomize
-          (cd config/manager && ../../bin/kustomize edit set image "controller=$IMAGE:$TAG")
-          bin/kustomize build config/default > dist/runsmith.yaml
-          grep -Fx "        image: $IMAGE:$TAG" dist/runsmith.yaml
-          git commit -m "chore: pin operator $TAG" -- config/manager/kustomization.yaml dist/runsmith.yaml
+          if ! bin/kustomize build config/default | diff -u dist/runsmith.yaml -; then
+            echo "::error::Rebuild and commit dist/runsmith.yaml before releasing."
+            exit 1
+          fi
+          if ! grep -Fx "        image: $IMAGE:$TAG" dist/runsmith.yaml; then
+            echo "::error::Pin $IMAGE:$TAG in config/manager/kustomization.yaml and rebuild the installer before releasing."
+            exit 1
+          fi
           git tag "$TAG"
 
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
