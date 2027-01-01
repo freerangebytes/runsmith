@@ -1,0 +1,17 @@
+[changelog]
+body = """
+## What's Changed
+
+{% for commit in commits -%}
+* {{ commit.raw_message | split(pat="\n") | first }} ({{ commit.id | truncate(length=7, end="") }})
+{% endfor %}
+"""
+
+[git]
+# The workflow supplies a single range for each release, regardless of intervening tags.
+tag_pattern = "^$"
+conventional_commits = true
+filter_unconventional = false
+commit_parsers = [
+    { message = '^ci[:(!]', skip = true },
+]
