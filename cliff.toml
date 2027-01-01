@@ -2,8 +2,12 @@
 body = """
 ## What's Changed
 
-{% for commit in commits -%}
-* {{ commit.raw_message | split(pat="\n") | first }} ({{ commit.id | truncate(length=7, end="") }})
+{% for group, entries in commits | group_by(attribute="group") %}
+### {{ group | upper_first }}
+
+{% for commit in entries -%}
+* {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{% if commit.breaking %}**BREAKING** {% endif %}{{ commit.message | split(pat="\n") | first }} ({{ commit.id | truncate(length=7, end="") }})
+{% endfor %}
 {% endfor %}
 """
 
@@ -14,4 +18,9 @@ conventional_commits = true
 filter_unconventional = false
 commit_parsers = [
     { message = '^ci[:(!]', skip = true },
+    { message = '^feat[:(!]', group = "Features" },
+    { message = '^fix[:(!]', group = "Bug fixes" },
+    { message = '^docs[:(!]', group = "Documentation" },
+    { message = '^chore[:(!]', group = "Maintenance" },
+    { field = "conventional", pattern = "^false$", group = "Other" },
 ]
