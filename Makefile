@@ -89,12 +89,19 @@ setup-test-e2e: ## Set up a Kind cluster for e2e tests if it does not exist
 	@$(KIND) export kubeconfig --name $(KIND_CLUSTER)
 
 E2E_INSTALL_METHOD ?= kustomize
+# Published examples: make test-e2e E2E_SOURCE=published E2E_VERSION=v0.1.0
+#                     make test-e2e-helm E2E_SOURCE=published E2E_VERSION=0.1.0
+E2E_SOURCE ?= local
+E2E_VERSION ?=
 
 .PHONY: test-e2e
-test-e2e: setup-test-e2e manifests generate fmt vet ## Run the e2e tests. Expected an isolated environment using Kind.
+ifeq ($(E2E_SOURCE),local)
+test-e2e: manifests generate fmt vet
+endif
+test-e2e: setup-test-e2e ## Test a local or published installation in an isolated Kind cluster.
 	KIND=$(KIND) KIND_CLUSTER=$(KIND_CLUSTER) \
-	E2E_INSTALL_METHOD=$(E2E_INSTALL_METHOD) \
-	go test -tags=e2e ./test/e2e/ -v -ginkgo.v
+	E2E_INSTALL_METHOD=$(E2E_INSTALL_METHOD) E2E_SOURCE=$(E2E_SOURCE) E2E_VERSION=$(E2E_VERSION) \
+	go test -count=1 -tags=e2e ./test/e2e/ -v -ginkgo.v
 	$(MAKE) cleanup-test-e2e
 
 .PHONY: test-e2e-helm

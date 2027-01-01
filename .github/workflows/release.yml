@@ -9,18 +9,26 @@ concurrency:
 
 permissions: {}
 
+env:
+  IMAGE: ghcr.io/freerangebytes/runsmith
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
-  publish:
+  versions:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-      packages: write
-    env:
-      IMAGE: ghcr.io/freerangebytes/runsmith
-    defaults:
-      run:
-        shell: bash
+      contents: read
+    outputs:
+      source: ${{ steps.versions.outputs.source }}
+      image_tag: ${{ steps.versions.outputs.image_tag }}
+      operator: ${{ steps.versions.outputs.operator }}
+      operator_range: ${{ steps.versions.outputs.operator_range }}
+      chart: ${{ steps.versions.outputs.chart }}
+      chart_range: ${{ steps.versions.outputs.chart_range }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,22 +60,49 @@ jobs:
           package=$(svu next "${chart[@]}" --log.directory dist/chart)
           echo "Operator $current -> $next, chart $previous -> $package"
           echo "image_tag=$next" >> "$GITHUB_OUTPUT"
+
+          # Include all commits in the release notes when there is no previous release.
           if [[ $current != "$next" ]]; then
             echo "operator=$next" >> "$GITHUB_OUTPUT"
+            if [[ $current != v0.0.0 ]]; then
+              echo "operator_range=$current..HEAD" >> "$GITHUB_OUTPUT"
+            fi
           fi
           if [[ $previous != "$package" && $next != v0.0.0 ]]; then
             echo "chart=$package" >> "$GITHUB_OUTPUT"
+            if [[ $previous != chart-v0.0.0 ]]; then
+              echo "chart_range=$previous..HEAD" >> "$GITHUB_OUTPUT"
+            fi
           fi
 
+  release-operator:
+    needs: versions
+    if: needs.versions.outputs.operator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.versions.outputs.operator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.versions.outputs.source }}
+
+      - name: Generate operator release notes
+        id: operator_notes
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          args: ${{ needs.versions.outputs.operator_range }}
+        env:
+          OUTPUT: ${{ runner.temp }}/operator-notes.md
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.versions.outputs.operator
         with:
           go-version-file: go.mod
 
       - name: Validate Kustomize base and installer
-        if: steps.versions.outputs.operator
-        env:
-          TAG: ${{ steps.versions.outputs.operator }}
         run: |
           make kustomize
           if ! bin/kustomize build config/default | diff -u dist/runsmith.yaml -; then
@@ -80,32 +115,12 @@ jobs:
           fi
           git tag "$TAG"
 
-      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
-        if: steps.versions.outputs.chart
-        with:
-          version: v4.3.1
-
-      - name: Package and validate Helm chart
-        if: steps.versions.outputs.chart
-        env:
-          TAG: ${{ steps.versions.outputs.chart }}
-          APP: ${{ steps.versions.outputs.image_tag }}
-        run: |
-          helm package dist/chart --version "${TAG#chart-v}" --app-version "$APP" -d "$RUNNER_TEMP"
-          archive="$RUNNER_TEMP/runsmith-${TAG#chart-v}.tgz"
-          helm lint "$archive"
-          helm template runsmith "$archive" | grep -F "$IMAGE:$APP"
-
       - name: Authenticate to GHCR
-        if: steps.versions.outputs.operator || steps.versions.outputs.chart
         env:
           TOKEN: ${{ github.token }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Publish operator image and Kustomize tag
-        if: steps.versions.outputs.operator
-        env:
-          TAG: ${{ steps.versions.outputs.operator }}
         run: |
           docker buildx create --use
           # Leave $BUILDPLATFORM for Docker to expand in the FROM instruction.
@@ -116,28 +131,159 @@ jobs:
           git push origin "refs/tags/$TAG"
 
       - name: Release operator
-        if: steps.versions.outputs.operator
-        uses: freerangebytes/auto-tag-and-release@723446276a78277e0971bad96fc7f141c5290df4 # v0.3.1
+        uses: freerangebytes/auto-tag-and-release@880198e7b14ce7816e77eb971fa0110476360840 # v0.4.0
         with:
-          version: ${{ steps.versions.outputs.operator }}
-          ref: refs/tags/${{ steps.versions.outputs.operator }}
+          version: ${{ env.TAG }}
+          ref: refs/tags/${{ env.TAG }}
+          generate-release-notes: "false"
+          release-notes: |
+            [Operator image](https://github.com/freerangebytes/runsmith/pkgs/container/runsmith)
+
+            ```sh
+            docker pull ${{ env.IMAGE }}:${{ env.TAG }}
+            ```
+
+            ${{ steps.operator_notes.outputs.content }}
 
       - name: Attach installer
-        if: steps.versions.outputs.operator
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.versions.outputs.operator }}
         run: gh release upload "$TAG" dist/runsmith.yaml
 
-      - name: Publish Helm chart
-        if: steps.versions.outputs.chart
+  release-chart:
+    needs: [versions, release-operator]
+    if: >-
+      !cancelled() && needs.versions.result == 'success' && needs.versions.outputs.chart &&
+      (needs.release-operator.result == 'success' ||
+       (needs.release-operator.result == 'skipped' && !needs.versions.outputs.operator))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      TAG: ${{ needs.versions.outputs.chart }}
+      APP: ${{ needs.versions.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          ref: ${{ needs.versions.outputs.source }}
+
+      - name: Generate chart release notes
+        id: chart_notes
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
+        with:
+          args: ${{ needs.versions.outputs.chart_range }}
         env:
-          TAG: ${{ steps.versions.outputs.chart }}
-        run: helm push "$RUNNER_TEMP/runsmith-${TAG#chart-v}.tgz" oci://ghcr.io/freerangebytes/charts
+          OUTPUT: ${{ runner.temp }}/chart-notes.md
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: Package and validate Helm chart
+        id: package
+        run: |
+          version="${TAG#chart-v}"
+          helm package dist/chart --version "$version" --app-version "$APP" -d "$RUNNER_TEMP"
+          archive="$RUNNER_TEMP/runsmith-$version.tgz"
+          helm lint "$archive"
+          helm template runsmith "$archive" | grep -F "$IMAGE:$APP"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "archive=$archive" >> "$GITHUB_OUTPUT"
+
+      - name: Authenticate to GHCR
+        env:
+          TOKEN: ${{ github.token }}
+        run: echo "$TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publish Helm chart
+        env:
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: helm push "$ARCHIVE" oci://ghcr.io/freerangebytes/charts
 
       - name: Release chart
-        if: steps.versions.outputs.chart
-        uses: freerangebytes/auto-tag-and-release@723446276a78277e0971bad96fc7f141c5290df4 # v0.3.1
+        uses: freerangebytes/auto-tag-and-release@880198e7b14ce7816e77eb971fa0110476360840 # v0.4.0
         with:
-          version: ${{ steps.versions.outputs.chart }}
-          ref: ${{ steps.versions.outputs.source }}
+          version: ${{ env.TAG }}
+          ref: ${{ needs.versions.outputs.source }}
+          generate-release-notes: "false"
+          release-notes: |
+            [Helm chart](https://github.com/freerangebytes/runsmith/pkgs/container/charts%2Frunsmith)
+
+            ```sh
+            helm pull oci://ghcr.io/freerangebytes/charts/runsmith --version ${{ steps.package.outputs.version }}
+            ```
+
+            ${{ steps.chart_notes.outputs.content }}
+
+      - name: Attach Helm chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE: ${{ steps.package.outputs.archive }}
+        run: gh release upload "$TAG" "$ARCHIVE"
+
+  verify-operator:
+    needs: [versions, release-operator]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      E2E_SOURCE: published
+      KUBECONFIG: ${{ github.workspace }}/.kind-kubeconfig
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.versions.outputs.source }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install Kind
+        run: go install sigs.k8s.io/kind@v0.31.0
+
+      - name: Test operator using kustomize
+        env:
+          E2E_EXPECTED_IMAGE: ${{ env.IMAGE }}:${{ needs.versions.outputs.image_tag }}
+          E2E_VERSION: ${{ needs.versions.outputs.operator }}
+          KIND_CLUSTER: runsmith-release-installer
+        run: |
+          trap 'kind delete cluster --name "$KIND_CLUSTER"' ERR
+          make test-e2e
+
+  verify-chart:
+    needs: [versions, release-chart]
+    if: "!cancelled() && needs.release-chart.result == 'success'"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      E2E_SOURCE: published
+      KUBECONFIG: ${{ github.workspace }}/.kind-kubeconfig
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.versions.outputs.source }}
+          persist-credentials: false
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Install Kind
+        run: go install sigs.k8s.io/kind@v0.31.0
+
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.1
+
+      - name: Test operator using helm
+        env:
+          E2E_EXPECTED_IMAGE: ${{ env.IMAGE }}:${{ needs.versions.outputs.image_tag }}
+          TAG: ${{ needs.versions.outputs.chart }}
+          KIND_CLUSTER: runsmith-release-chart
+        run: |
+          trap 'kind delete cluster --name "$KIND_CLUSTER"' ERR
+          make test-e2e-helm E2E_VERSION="${TAG#chart-v}"

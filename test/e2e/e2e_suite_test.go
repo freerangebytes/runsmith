@@ -65,6 +65,14 @@ func installMethod() string {
 	return method
 }
 
+func publishedRelease() bool {
+	return os.Getenv("E2E_SOURCE") == "published"
+}
+
+func installerURL() string {
+	return "https://github.com/freerangebytes/runsmith/releases/download/" + os.Getenv("E2E_VERSION") + "/runsmith.yaml"
+}
+
 func installManager() {
 	By("creating manager namespace")
 	cmd := exec.Command("kubectl", "create", "ns", namespace)
@@ -76,11 +84,44 @@ func installManager() {
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred(), "Failed to label namespace")
 
+	if publishedRelease() {
+		installPublishedManager()
+	} else {
+		installLocalManager()
+	}
+
+	By("waiting for the controller-manager to become ready")
+	cmd = exec.Command("kubectl", "rollout", "status", "deployment/runsmith-controller-manager", "-n", namespace, "--timeout=120s")
+	_, err = utils.Run(cmd)
+	Expect(err).NotTo(HaveOccurred(), "Controller-manager did not become ready")
+	if expected := os.Getenv("E2E_EXPECTED_IMAGE"); expected != "" {
+		image, err := utils.Run(exec.Command("kubectl", "get", "deployment/runsmith-controller-manager",
+			"-n", namespace, "-o", `jsonpath={.spec.template.spec.containers[?(@.name=="manager")].image}`))
+		Expect(err).NotTo(HaveOccurred())
+		Expect(image).To(Equal(expected))
+	}
+}
+
+func installPublishedManager() {
+	switch installMethod() {
+	case "kustomize":
+		By("applying the published installer")
+		_, err := utils.Run(exec.Command("kubectl", "apply", "--server-side", "-f", installerURL()))
+		Expect(err).NotTo(HaveOccurred())
+	case "helm":
+		By("installing the published chart with its default operator image")
+		_, err := utils.Run(exec.Command("helm", "install", "runsmith", "oci://ghcr.io/freerangebytes/charts/runsmith",
+			"--version", os.Getenv("E2E_VERSION"), "--namespace", namespace, "--wait", "--timeout", "5m"))
+		Expect(err).NotTo(HaveOccurred())
+	}
+}
+
+func installLocalManager() {
 	switch installMethod() {
 	case "kustomize":
 		By("installing CRDs")
-		cmd = exec.Command("make", "install")
-		_, err = utils.Run(cmd)
+		cmd := exec.Command("make", "install")
+		_, err := utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to install CRDs")
 
 		By("deploying the controller-manager using kustomize")
@@ -89,15 +130,10 @@ func installManager() {
 		Expect(err).NotTo(HaveOccurred(), "Failed to deploy the controller-manager")
 	case "helm":
 		By("deploying the controller-manager using helm")
-		cmd = exec.Command("make", "helm-deploy", fmt.Sprintf("IMG=%s", managerImage))
-		_, err = utils.Run(cmd)
+		cmd := exec.Command("make", "helm-deploy", fmt.Sprintf("IMG=%s", managerImage))
+		_, err := utils.Run(cmd)
 		Expect(err).NotTo(HaveOccurred(), "Failed to deploy the controller-manager")
 	}
-
-	By("waiting for the controller-manager to become ready")
-	cmd = exec.Command("kubectl", "rollout", "status", "deployment/runsmith-controller-manager", "-n", namespace, "--timeout=120s")
-	_, err = utils.Run(cmd)
-	Expect(err).NotTo(HaveOccurred(), "Controller-manager did not become ready")
 }
 
 func uninstallManager() {
@@ -107,6 +143,10 @@ func uninstallManager() {
 
 	switch installMethod() {
 	case "kustomize":
+		if publishedRelease() {
+			_, _ = utils.Run(exec.Command("kubectl", "delete", "-f", installerURL()))
+			return
+		}
 		By("undeploying the controller manager with kustomize")
 		cmd = exec.Command("make", "undeploy")
 		_, _ = utils.Run(cmd)
@@ -125,7 +165,7 @@ func uninstallManager() {
 	_, _ = utils.Run(cmd)
 }
 
-var _ = BeforeSuite(func() {
+func buildManagerImage() {
 	By("building the manager image")
 	cmd := exec.Command("make", "docker-build", fmt.Sprintf("IMG=%s", managerImage))
 	_, err := utils.Run(cmd)
@@ -134,6 +174,18 @@ var _ = BeforeSuite(func() {
 	By("loading the manager image on Kind")
 	err = utils.LoadImageToKindClusterWithName(managerImage)
 	ExpectWithOffset(1, err).NotTo(HaveOccurred(), "Failed to load the manager image into Kind")
+}
+
+var _ = BeforeSuite(func() {
+	Expect(installMethod()).To(BeElementOf("kustomize", "helm"))
+	switch os.Getenv("E2E_SOURCE") {
+	case "", "local":
+		buildManagerImage()
+	case "published":
+		Expect(os.Getenv("E2E_VERSION")).NotTo(BeEmpty(), "Set E2E_VERSION to the operator tag or chart version")
+	default:
+		Fail("E2E_SOURCE must be local or published")
+	}
 
 	configureKubectlKubeRC()
 	setupCertManager()
@@ -145,6 +197,7 @@ var _ = BeforeSuite(func() {
 	Expect(clientgoscheme.AddToScheme(scheme)).To(Succeed())
 	Expect(runsmithv1alpha1.AddToScheme(scheme)).To(Succeed())
 
+	var err error
 	k8sClient, err = client.New(ctrl.GetConfigOrDie(), client.Options{
 		Scheme: scheme,
 	})
