@@ -55,9 +55,9 @@ jobs:
           operator=(--tag.pattern 'v[0-9]*' --tag.prefix v)
           chart=(--tag.pattern 'chart-v[0-9]*' --tag.prefix chart-v)
           current=$(svu current "${operator[@]}")
-          next=$(svu next "${operator[@]}" --log.directory api,cmd,internal,config,Dockerfile,.dockerignore,go.mod,go.sum)
+          next=$(svu next --v0 "${operator[@]}" --log.directory api,cmd,internal,config,Dockerfile,.dockerignore,go.mod,go.sum)
           previous=$(svu current "${chart[@]}")
-          package=$(svu next "${chart[@]}" --log.directory dist/chart)
+          package=$(svu next --v0 "${chart[@]}" --log.directory dist/chart)
           echo "Operator $current -> $next, chart $previous -> $package"
           echo "image_tag=$next" >> "$GITHUB_OUTPUT"
 
